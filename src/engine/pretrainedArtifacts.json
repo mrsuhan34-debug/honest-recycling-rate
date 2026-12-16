@@ -1,0 +1,385 @@
+{
+  "models": {
+    "version": "1.0.0",
+    "trainedAt": "2026-12-13T04:32:57.902Z",
+    "trainCityCount": 900,
+    "full": {
+      "featureNames": [
+        "mass_z_pos",
+        "viol_frac",
+        "dup_ton_frac",
+        "benford_mad",
+        "lastdigit_nlogp"
+      ],
+      "means": [
+        3.932798513970406,
+        0.28175925925925965,
+        0.017226173595821417,
+        0.010702023466282178,
+        4.086074634055859
+      ],
+      "stds": [
+        5.73815713582451,
+        0.3718725439683262,
+        0.035791336614526534,
+        0.006232480730580046,
+        7.606153634625352
+      ],
+      "intercept": 3.5950414428224935,
+      "weights": [
+        2.574922726655291,
+        3.5795483279139457,
+        3.1438600493728344,
+        0.6243683150135153,
+        2.5692088632589845
+      ],
+      "ridgeLambda": 1.5,
+      "trainPrevalence": 0.5,
+      "iterations": 9,
+      "converged": true
+    },
+    "monthlyOnly": {
+      "featureNames": [
+        "mass_z_pos",
+        "viol_frac"
+      ],
+      "means": [
+        4.371925810839052,
+        0.31460674157303414
+      ],
+      "stds": [
+        5.934135562692055,
+        0.38129684130857006
+      ],
+      "intercept": 2.4449905544402677,
+      "weights": [
+        3.9427655590851196,
+        3.667992413536613
+      ],
+      "ridgeLambda": 1.5,
+      "trainPrevalence": 0.43820224719101125,
+      "iterations": 9,
+      "converged": true
+    }
+  },
+  "evaluation": {
+    "disclaimer": "Synthetic validation disclosure: All benchmark cities, injected fraud regimes, and evaluation metrics come from a deterministic synthetic generator using published-style engineering assumptions—not audited real-city disclosures. Reported accuracy represents an upper bound on real-world municipal performance.",
+    "generatedAt": "2026-12-13T04:32:57.902Z",
+    "trainCityCount": 900,
+    "balanced": {
+      "name": "Held-out Balanced (50% prevalence)",
+      "nCities": 600,
+      "prevalence": 0.5,
+      "priorUsed": 0.5,
+      "noiseMultiplier": 1,
+      "precision": 0.9966442953020134,
+      "recall": 0.99,
+      "f1": 0.9933110367892976,
+      "auroc": 0.9999222222222223,
+      "fpr": 0.0033333333333333335,
+      "brierScore": 0.005372131589044601,
+      "ece": 0.026067463902149007,
+      "coverage90": 0.95,
+      "maeReportedPts": 2.2312150754764293,
+      "maeAdjustedPts": 0.2621701548673017,
+      "reliabilityBins": [
+        {
+          "binCenter": 0.05,
+          "meanPredicted": 0.02860617420109807,
+          "empiricalRate": 0,
+          "count": 291
+        },
+        {
+          "binCenter": 0.15,
+          "meanPredicted": 0.13818830763163364,
+          "empiricalRate": 0,
+          "count": 5
+        },
+        {
+          "binCenter": 0.25,
+          "meanPredicted": 0.2177253824441533,
+          "empiricalRate": 0.5,
+          "count": 2
+        },
+        {
+          "binCenter": 0.35,
+          "meanPredicted": 0.3232444152195154,
+          "empiricalRate": 0,
+          "count": 2
+        },
+        {
+          "binCenter": 0.45,
+          "meanPredicted": 0.4333171879068614,
+          "empiricalRate": 1,
+          "count": 2
+        },
+        {
+          "binCenter": 0.55,
+          "meanPredicted": 0.5287195064635809,
+          "empiricalRate": 0.5,
+          "count": 2
+        },
+        {
+          "binCenter": 0.65,
+          "meanPredicted": 0.6451165292828243,
+          "empiricalRate": 1,
+          "count": 4
+        },
+        {
+          "binCenter": 0.75,
+          "meanPredicted": 0.7686579657406927,
+          "empiricalRate": 1,
+          "count": 2
+        },
+        {
+          "binCenter": 0.85,
+          "meanPredicted": 0.8569995939990257,
+          "empiricalRate": 1,
+          "count": 4
+        },
+        {
+          "binCenter": 0.95,
+          "meanPredicted": 0.99381441317288,
+          "empiricalRate": 1,
+          "count": 286
+        }
+      ],
+      "perFraudRecall": [
+        {
+          "type": "phantom",
+          "label": "Phantom shipments (mass balance)",
+          "anyMixTotal": 171,
+          "anyMixRecall": 0.9883040935672515,
+          "isolatedTotal": 88,
+          "isolatedRecall": 0.9772727272727273
+        },
+        {
+          "type": "double_count",
+          "label": "Double-counted loads",
+          "anyMixTotal": 115,
+          "anyMixRecall": 0.991304347826087,
+          "isolatedTotal": 60,
+          "isolatedRecall": 0.9833333333333333
+        },
+        {
+          "type": "digit_manipulation",
+          "label": "Digit manipulation (Benford + last digit)",
+          "anyMixTotal": 114,
+          "anyMixRecall": 1,
+          "isolatedTotal": 69,
+          "isolatedRecall": 1
+        }
+      ]
+    },
+    "lowPrevalence10": {
+      "name": "Held-out Low-Prevalence (10% prevalence, prior-shifted)",
+      "nCities": 900,
+      "prevalence": 0.1,
+      "priorUsed": 0.1,
+      "noiseMultiplier": 1,
+      "precision": 1,
+      "recall": 0.8777777777777778,
+      "f1": 0.9349112426035503,
+      "auroc": 0.9995884773662551,
+      "fpr": 0,
+      "brierScore": 0.007863181673064368,
+      "ece": 0.010723977961971201,
+      "coverage90": 0.9933333333333333,
+      "maeReportedPts": 0.3991353528143279,
+      "maeAdjustedPts": 0.07146945314507056,
+      "reliabilityBins": [
+        {
+          "binCenter": 0.05,
+          "meanPredicted": 0.004399357209598568,
+          "empiricalRate": 0.0036900369003690036,
+          "count": 813
+        },
+        {
+          "binCenter": 0.15,
+          "meanPredicted": 0.15209148238969528,
+          "empiricalRate": 1,
+          "count": 2
+        },
+        {
+          "binCenter": 0.25,
+          "meanPredicted": 0.25,
+          "empiricalRate": 0,
+          "count": 0
+        },
+        {
+          "binCenter": 0.35,
+          "meanPredicted": 0.3462942450198956,
+          "empiricalRate": 1,
+          "count": 2
+        },
+        {
+          "binCenter": 0.45,
+          "meanPredicted": 0.44992260627668823,
+          "empiricalRate": 1,
+          "count": 4
+        },
+        {
+          "binCenter": 0.55,
+          "meanPredicted": 0.5834910370126849,
+          "empiricalRate": 1,
+          "count": 1
+        },
+        {
+          "binCenter": 0.65,
+          "meanPredicted": 0.6623323876787675,
+          "empiricalRate": 1,
+          "count": 3
+        },
+        {
+          "binCenter": 0.75,
+          "meanPredicted": 0.7680774415883932,
+          "empiricalRate": 1,
+          "count": 2
+        },
+        {
+          "binCenter": 0.85,
+          "meanPredicted": 0.8661519311316396,
+          "empiricalRate": 1,
+          "count": 9
+        },
+        {
+          "binCenter": 0.95,
+          "meanPredicted": 0.9879160140983295,
+          "empiricalRate": 1,
+          "count": 64
+        }
+      ],
+      "perFraudRecall": [
+        {
+          "type": "phantom",
+          "label": "Phantom shipments (mass balance)",
+          "anyMixTotal": 49,
+          "anyMixRecall": 0.8571428571428571,
+          "isolatedTotal": 26,
+          "isolatedRecall": 0.7307692307692307
+        },
+        {
+          "type": "double_count",
+          "label": "Double-counted loads",
+          "anyMixTotal": 34,
+          "anyMixRecall": 0.8823529411764706,
+          "isolatedTotal": 24,
+          "isolatedRecall": 0.8333333333333334
+        },
+        {
+          "type": "digit_manipulation",
+          "label": "Digit manipulation (Benford + last digit)",
+          "anyMixTotal": 34,
+          "anyMixRecall": 1,
+          "isolatedTotal": 17,
+          "isolatedRecall": 1
+        }
+      ]
+    },
+    "stressNoisy": {
+      "name": "Held-out Stress Test (1.6× operational noise)",
+      "nCities": 500,
+      "prevalence": 0.5,
+      "priorUsed": 0.5,
+      "noiseMultiplier": 1.6,
+      "precision": 0.9959514170040485,
+      "recall": 0.984,
+      "f1": 0.9899396378269618,
+      "auroc": 0.999648,
+      "fpr": 0.004,
+      "brierScore": 0.009758203946715813,
+      "ece": 0.03561749940268891,
+      "coverage90": 0.938,
+      "maeReportedPts": 2.212527402376421,
+      "maeAdjustedPts": 0.28784115550672057,
+      "reliabilityBins": [
+        {
+          "binCenter": 0.05,
+          "meanPredicted": 0.03853843599417278,
+          "empiricalRate": 0,
+          "count": 204
+        },
+        {
+          "binCenter": 0.15,
+          "meanPredicted": 0.13024478335500345,
+          "empiricalRate": 0,
+          "count": 29
+        },
+        {
+          "binCenter": 0.25,
+          "meanPredicted": 0.25655058786044876,
+          "empiricalRate": 0.08333333333333333,
+          "count": 12
+        },
+        {
+          "binCenter": 0.35,
+          "meanPredicted": 0.33806218978550284,
+          "empiricalRate": 0.4,
+          "count": 5
+        },
+        {
+          "binCenter": 0.45,
+          "meanPredicted": 0.4448334583366289,
+          "empiricalRate": 0.3333333333333333,
+          "count": 3
+        },
+        {
+          "binCenter": 0.55,
+          "meanPredicted": 0.5470263629307079,
+          "empiricalRate": 0,
+          "count": 1
+        },
+        {
+          "binCenter": 0.65,
+          "meanPredicted": 0.6784162253848012,
+          "empiricalRate": 1,
+          "count": 2
+        },
+        {
+          "binCenter": 0.75,
+          "meanPredicted": 0.7836059955250689,
+          "empiricalRate": 1,
+          "count": 2
+        },
+        {
+          "binCenter": 0.85,
+          "meanPredicted": 0.8581006574098388,
+          "empiricalRate": 1,
+          "count": 3
+        },
+        {
+          "binCenter": 0.95,
+          "meanPredicted": 0.9941492317491678,
+          "empiricalRate": 1,
+          "count": 239
+        }
+      ],
+      "perFraudRecall": [
+        {
+          "type": "phantom",
+          "label": "Phantom shipments (mass balance)",
+          "anyMixTotal": 131,
+          "anyMixRecall": 0.9847328244274809,
+          "isolatedTotal": 66,
+          "isolatedRecall": 0.9696969696969697
+        },
+        {
+          "type": "double_count",
+          "label": "Double-counted loads",
+          "anyMixTotal": 107,
+          "anyMixRecall": 0.9813084112149533,
+          "isolatedTotal": 63,
+          "isolatedRecall": 0.9682539682539683
+        },
+        {
+          "type": "digit_manipulation",
+          "label": "Digit manipulation (Benford + last digit)",
+          "anyMixTotal": 94,
+          "anyMixRecall": 1,
+          "isolatedTotal": 56,
+          "isolatedRecall": 1
+        }
+      ]
+    }
+  }
+}
