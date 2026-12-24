@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Download, Search } from 'lucide-react';
+import { Download, Flag, Search } from 'lucide-react';
 import type { AuditResult } from '../engine/audit';
 import { ledgerRowsToCsv, monthlyRowsToCsv } from '../engine/schema';
+import { buildFlaggedEvidenceCsv, countFlaggedEvidenceRows } from '../lib/impact';
 
 export interface DataExportTabProps {
   audit: AuditResult;
@@ -48,6 +49,16 @@ export const DataExportTab: React.FC<DataExportTabProps> = ({ audit, onExportJso
     downloadText('honest_rate_ledger.csv', ledgerRowsToCsv(audit.ledger), 'text/csv;charset=utf-8;');
   };
 
+  const handleExportFlaggedEvidence = () => {
+    downloadText(
+      'honest_rate_flagged_evidence.csv',
+      buildFlaggedEvidenceCsv(audit),
+      'text/csv;charset=utf-8;'
+    );
+  };
+
+  const flaggedCounts = useMemo(() => countFlaggedEvidenceRows(audit), [audit]);
+
   return (
     <div className="space-y-6">
       {/* Export Bar */}
@@ -77,6 +88,17 @@ export const DataExportTab: React.FC<DataExportTabProps> = ({ audit, onExportJso
           >
             <Download className="h-3.5 w-3.5" />
             Ledger CSV
+          </button>
+          <button
+            type="button"
+            onClick={handleExportFlaggedEvidence}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#C5DFCF] bg-[#EEF6F1] px-3.5 py-2 text-xs font-semibold text-[#1B5E3A] hover:border-[#1B5E3A] whitespace-nowrap shrink-0"
+          >
+            <Flag className="h-3.5 w-3.5" />
+            Flagged Evidence CSV
+            {flaggedCounts.total > 0 && (
+              <span className="font-mono text-[10px] opacity-80">({flaggedCounts.total})</span>
+            )}
           </button>
           <button
             type="button"

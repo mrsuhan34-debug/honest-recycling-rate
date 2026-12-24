@@ -2,5 +2,5 @@
   "name": "The Honest Recycling Rate",
   "description": "A statistical lie detector and physical mass-balance forensic auditor for municipal recycling reports, with a 3D Materials Recovery Facility digital twin.",
   "requestFramePermissions": [],
-  "majorCapabilities": []
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

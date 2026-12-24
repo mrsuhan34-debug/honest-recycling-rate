@@ -78,3 +78,59 @@ input[type="range"]::-moz-range-thumb {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Crisp 1-page print / Save-as-PDF layout for Audit Memo, FOIA Request & Vendor Notice */
+@media print {
+  @page {
+    size: letter portrait;
+    margin: 0.5in;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #111111 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .print-hide,
+  header,
+  aside,
+  nav,
+  [role="tablist"],
+  [role="tabpanel"] {
+    display: none !important;
+  }
+
+  main {
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .print-memo-root {
+    display: block !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    overflow: visible !important;
+    margin: 0 !important;
+  }
+
+  .print-header {
+    background: #ffffff !important;
+    padding: 0 0 12px 0 !important;
+    border-bottom: 2px solid #1b5e3a !important;
+  }
+
+  .print-body {
+    padding: 14px 0 0 0 !important;
+  }
+
+  .print-block,
+  .print-item {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
+

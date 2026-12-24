@@ -26,6 +26,56 @@ export const MethodologyDocsView: React.FC<MethodologyDocsViewProps> = ({ evalua
         {SYNTHETIC_DISCLAIMER}
       </div>
 
+      {/* What's New in ForgeHacks Edition */}
+      <section
+        aria-label="What's New in ForgeHacks Edition"
+        className="rounded-2xl border border-[#C5DFCF] bg-[#EEF6F1]/70 p-6 shadow-xs space-y-3"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display text-xl font-semibold text-[#111111]">
+            What&apos;s New in ForgeHacks Edition
+          </h2>
+          <span className="font-mono text-xs font-semibold text-[#1B5E3A]">
+            AI for Social Good Track
+          </span>
+        </div>
+        <p className="text-sm leading-relaxed text-[#292524]">
+          Grounded AI workflows and civic export tools built directly on top of the unchanged forensic engine—helping city auditors, journalists, and residents turn anomalies into clear public action:
+        </p>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+          <div className="rounded-xl border border-[#C5DFCF] bg-white p-4 space-y-1">
+            <h3 className="text-sm font-semibold text-[#111111]">1. Multi-Audience Draft Action Switcher</h3>
+            <p className="text-xs leading-relaxed text-[#44403C]">
+              One-click switcher inside the AI Audit Memo card drafting a <strong>Council Brief</strong>, <strong>FOIA / Public Records Request</strong>, or <strong>Vendor Audit Notice</strong> citing exact worst months, buyers, and ticket IDs—with server-side Gemini support and deterministic offline fallback.
+            </p>
+          </div>
+          <div className="rounded-xl border border-[#C5DFCF] bg-white p-4 space-y-1">
+            <h3 className="text-sm font-semibold text-[#111111]">2. Climate &amp; Public-Budget Impact</h3>
+            <p className="text-xs leading-relaxed text-[#44403C]">
+              Translates unexplained tonnage into illustrative overstated CO₂e avoided (weighted EPA WARM–style factors) and taxpayer diversion-credit exposure, with an adjustable $/ton slider tucked inside a compact collapsible strip.
+            </p>
+          </div>
+          <div className="rounded-xl border border-[#C5DFCF] bg-white p-4 space-y-1">
+            <h3 className="text-sm font-semibold text-[#111111]">3. &ldquo;Ask the Ledger&rdquo; Copilot</h3>
+            <p className="text-xs leading-relaxed text-[#44403C]">
+              Compact interactive Q&amp;A citing exact live figures, months, buyers, and scale-ticket IDs across the current ledger. Truthfully labels Gemini vs. grounded local answers.
+            </p>
+          </div>
+          <div className="rounded-xl border border-[#C5DFCF] bg-white p-4 space-y-1">
+            <h3 className="text-sm font-semibold text-[#111111]">4. Evidence CSV &amp; 1-Page Print / PDF</h3>
+            <p className="text-xs leading-relaxed text-[#44403C]">
+              Export a formula-safe <strong>Flagged Evidence CSV</strong> containing violation months and suspect duplicate pairs, or hit <strong>Print / PDF</strong> for a clean 1-page council-ready handout with zero sidebar clutter.
+            </p>
+          </div>
+          <div className="md:col-span-2 rounded-xl border border-[#C5DFCF] bg-white p-4 space-y-1">
+            <h3 className="text-sm font-semibold text-[#111111]">5. Smart CSV Column Mapper</h3>
+            <p className="text-xs leading-relaxed text-[#44403C]">
+              When uploading a messy municipal CSV with unrecognized headers (like <span className="font-mono text-[11px]">Gross Tip Floor (lbs)</span> or <span className="font-mono text-[11px]">Outbound Bales_ShortTons</span>), a compact confirm-before-audit bar proposes exact column mappings and unit conversions (<span className="font-mono text-[11px]">lbs</span>, <span className="font-mono text-[11px]">MT</span>, <span className="font-mono text-[11px]">kg</span> → short tons). Uses instant local alias matching first with an optional server-side Gemini check, truthful source labeling, and a one-click <strong>Try Messy Sample CSV</strong> button beside Upload CSV.
+            </p>
+          </div>
+        </div>
+      </section>
+
       {/* Three-Layer Detective Engine */}
       <section className="rounded-2xl border border-[#E7E4DC] bg-white p-6 shadow-xs space-y-4">
         <h2 className="font-display text-2xl font-semibold text-[#111111]">

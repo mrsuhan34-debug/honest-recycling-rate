@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useMemo, useState } from 'react';
-import { AlertTriangle, ArrowUpRight, ChevronDown, ChevronRight, Download, SlidersHorizontal } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, ArrowUpRight, ChevronDown, ChevronRight, Download, FileText, SlidersHorizontal } from 'lucide-react';
 import pretrainedArtifacts from './engine/pretrainedArtifacts.json';
 import { runAudit, type AuditResult } from './engine/audit';
 import { DEMO_DEFAULTS, SYNTHETIC_DISCLAIMER, type RiskBand } from './engine/config';
@@ -33,6 +33,35 @@ import { ProofTab } from './components/ProofTab';
 import { DataExportTab } from './components/DataExportTab';
 import { FacilityScene3D } from './components/FacilityScene3D';
 import { MethodologyDocsView } from './components/MethodologyDocsView';
+import { AuditMemoCard } from './components/AuditMemoCard';
+import { ColumnMapperBar } from './components/ColumnMapperBar';
+import { ImpactTranslatorStrip } from './components/ImpactTranslatorStrip';
+import { LedgerCopilotPanel, type CopilotMessage } from './components/LedgerCopilotPanel';
+import {
+  answerLedgerQuestionDeterministic,
+  buildAuditDigest,
+  extractRelevantTickets,
+  generateDeterministicAuditMemo,
+  type AuditMemo,
+  type MemoMode,
+} from './lib/auditAi';
+import {
+  applyColumnMappingToMonthlyCsv,
+  MESSY_SAMPLE_FILENAME,
+  MESSY_SAMPLE_MONTHLY_CSV,
+  needsColumnMapping,
+  parseRawCsvForMapping,
+  proposeDeterministicMapping,
+  type ColumnMapping,
+  type MonthlyCanonicalField,
+  type UnitMapping,
+  type WeightField,
+  type WeightUnit,
+} from './lib/csvMapper';
+import {
+  DEFAULT_DIVERSION_CREDIT_USD_PER_TON,
+  estimateClimateAndBudgetImpact,
+} from './lib/impact';
 
 type TopView = 'dashboard' | 'twin3d' | 'docs';
 type AuditTab = 'evidence' | 'why' | 'proof' | 'data';
@@ -103,11 +132,159 @@ export default function App() {
   const [customLedger, setCustomLedger] = useState<{ name: string; text: string } | null>(null);
   const [omitBundledLedger, setOmitBundledLedger] = useState(false);
 
+  const [pendingMapping, setPendingMapping] = useState<{
+    fileName: string;
+    rawText: string;
+    rawHeaders: string[];
+    rows: string[][];
+    mapping: ColumnMapping;
+    units: UnitMapping;
+    source: 'deterministic' | 'gemini';
+    notice?: string;
+    geminiLoading: boolean;
+    clearLedgerOnConfirm: boolean;
+  } | null>(null);
+  const mapReqIdRef = useRef(0);
+
   const updateDemo = (patch: Partial<DemoControlsState>) => {
     setDemo((prev) => ({ ...prev, ...patch }));
   };
 
+  const clearPendingMapping = () => {
+    mapReqIdRef.current += 1;
+    setPendingMapping(null);
+  };
+
+  const requestGeminiColumnMap = async (
+    reqId: number,
+    headers: string[],
+    sampleRows: string[][]
+  ) => {
+    try {
+      const res = await fetch('/api/ai/map-columns', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ headers, sampleRows }),
+      });
+      if (mapReqIdRef.current !== reqId) return;
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const data = (await res.json()) as {
+        mapping?: ColumnMapping;
+        units?: UnitMapping;
+        source?: 'gemini' | 'deterministic';
+        notice?: string;
+      };
+      if (mapReqIdRef.current !== reqId) return;
+      setPendingMapping((prev) => {
+        if (!prev) return null;
+        return {
+          ...prev,
+          mapping: data.mapping ?? prev.mapping,
+          units: data.units ?? prev.units,
+          source: data.source === 'gemini' ? 'gemini' : 'deterministic',
+          notice: data.notice,
+          geminiLoading: false,
+        };
+      });
+    } catch {
+      if (mapReqIdRef.current !== reqId) return;
+      setPendingMapping((prev) =>
+        prev
+          ? {
+              ...prev,
+              source: 'deterministic',
+              notice: 'Offline — using local alias matching.',
+              geminiLoading: false,
+            }
+          : null
+      );
+    }
+  };
+
+  const openMonthlyUpload = (fileName: string, text: string, clearLedger = false) => {
+    if (!needsColumnMapping(text)) {
+      if (clearLedger) {
+        setCustomLedger(null);
+        setOmitBundledLedger(true);
+      }
+      clearPendingMapping();
+      setCustomMonthly({ name: fileName, text });
+      return;
+    }
+    const raw = parseRawCsvForMapping(text);
+    const proposal = proposeDeterministicMapping(raw.headers);
+    const shouldAutoGemini = proposal.missingRequired.length > 0;
+    const reqId = ++mapReqIdRef.current;
+    setPendingMapping({
+      fileName,
+      rawText: text,
+      rawHeaders: raw.headers,
+      rows: raw.rows,
+      mapping: proposal.mapping,
+      units: proposal.units,
+      source: 'deterministic',
+      notice: proposal.notice,
+      geminiLoading: shouldAutoGemini,
+      clearLedgerOnConfirm: clearLedger,
+    });
+    if (shouldAutoGemini) {
+      void requestGeminiColumnMap(reqId, raw.headers, raw.rows.slice(0, 3));
+    }
+  };
+
+  const handleRefineMappingWithGemini = () => {
+    if (!pendingMapping) return;
+    const reqId = ++mapReqIdRef.current;
+    const headers = pendingMapping.rawHeaders;
+    const sampleRows = pendingMapping.rows.slice(0, 3);
+    setPendingMapping((prev) => (prev ? { ...prev, geminiLoading: true, notice: undefined } : null));
+    void requestGeminiColumnMap(reqId, headers, sampleRows);
+  };
+
+  const handleChangeMappingField = (
+    field: MonthlyCanonicalField,
+    header: string | undefined
+  ) => {
+    setPendingMapping((prev) => {
+      if (!prev) return null;
+      const nextMapping: ColumnMapping = { ...prev.mapping };
+      if (header) {
+        nextMapping[field] = header;
+      } else {
+        delete nextMapping[field];
+      }
+      return { ...prev, mapping: nextMapping };
+    });
+  };
+
+  const handleChangeMappingUnit = (field: WeightField, unit: WeightUnit) => {
+    setPendingMapping((prev) => {
+      if (!prev) return null;
+      return { ...prev, units: { ...prev.units, [field]: unit } };
+    });
+  };
+
+  const handleConfirmMapping = () => {
+    if (!pendingMapping) return;
+    const normalizedCsv = applyColumnMappingToMonthlyCsv(
+      pendingMapping.rawText,
+      pendingMapping.mapping,
+      pendingMapping.units
+    );
+    const fileName = pendingMapping.fileName;
+    const shouldClearLedger = pendingMapping.clearLedgerOnConfirm;
+    clearPendingMapping();
+    if (shouldClearLedger) {
+      setCustomLedger(null);
+      setOmitBundledLedger(true);
+    }
+    setCustomMonthly({ name: fileName, text: normalizedCsv });
+  };
+
   const handleSelectExample = (key: BundledExampleKey) => {
+    clearPendingMapping();
     setSelectedExample(key);
     setCustomMonthly(null);
     setCustomLedger(null);
@@ -226,6 +403,221 @@ export default function App() {
   const activeAudit = computed.audit;
   const gt = computed.groundTruth;
 
+  const [creditUsdPerTon, setCreditUsdPerTon] = useState(DEFAULT_DIVERSION_CREDIT_USD_PER_TON);
+
+  const climateImpact = useMemo(
+    () => (activeAudit ? estimateClimateAndBudgetImpact(activeAudit, creditUsdPerTon) : null),
+    [activeAudit, creditUsdPerTon]
+  );
+
+  const auditDigest = useMemo(
+    () =>
+      activeAudit
+        ? buildAuditDigest(
+            activeAudit,
+            computed.sourceLabel,
+            gt?.trueRecyclingRate ?? null,
+            climateImpact
+              ? {
+                  blendedCo2ePerShortTon: climateImpact.blendedCo2ePerShortTon,
+                  estimatedCo2eMetricTons: climateImpact.estimatedCo2eMetricTons,
+                  passengerCarsPerYear: climateImpact.passengerCarsPerYear,
+                  creditUsdPerShortTon: climateImpact.creditUsdPerShortTon,
+                  estimatedBudgetExposureUsd: climateImpact.estimatedBudgetExposureUsd,
+                  usedLedgerMaterialMix: climateImpact.usedLedgerMaterialMix,
+                  disclosure: climateImpact.disclosure,
+                }
+              : undefined
+          )
+        : null,
+    [activeAudit, computed.sourceLabel, gt, climateImpact]
+  );
+
+  const datasetKey = useMemo(
+    () =>
+      JSON.stringify([
+        mode,
+        demo.phantomEnabled,
+        demo.phantomIntensity,
+        demo.doubleCountEnabled,
+        demo.doubleCountIntensity,
+        demo.digitManipEnabled,
+        demo.digitManipIntensity,
+        demo.seed,
+        demo.population,
+        demo.priorPrevalence,
+        selectedExample,
+        customMonthly?.name ?? '',
+        customMonthly?.text.length ?? 0,
+        customLedger?.name ?? '',
+        customLedger?.text.length ?? 0,
+        omitBundledLedger,
+      ]),
+    [mode, demo, selectedExample, customMonthly, customLedger, omitBundledLedger]
+  );
+
+  const datasetKeyRef = useRef(datasetKey);
+  datasetKeyRef.current = datasetKey;
+
+  const [memoOpen, setMemoOpen] = useState(false);
+  const [memoMode, setMemoMode] = useState<MemoMode>('council');
+  const [memoCache, setMemoCache] = useState<Partial<Record<MemoMode, AuditMemo>>>({});
+  const [memoCreditUsed, setMemoCreditUsed] = useState<Partial<Record<MemoMode, number>>>({});
+  const [memoLoading, setMemoLoading] = useState(false);
+  const [memoError, setMemoError] = useState<string | null>(null);
+  const [copilotMessages, setCopilotMessages] = useState<CopilotMessage[]>([]);
+  const [copilotLoading, setCopilotLoading] = useState(false);
+  const memoReqIdRef = useRef(0);
+
+  useEffect(() => {
+    memoReqIdRef.current += 1;
+    setMemoCache({});
+    setMemoCreditUsed({});
+    setMemoMode('council');
+    setMemoError(null);
+    setMemoOpen(false);
+    setMemoLoading(false);
+    setCopilotMessages([]);
+    setCopilotLoading(false);
+  }, [datasetKey]);
+
+  const handleGenerateMemo = async (targetMode: MemoMode = memoMode) => {
+    if (!auditDigest) return;
+    const reqKey = datasetKey;
+    const reqId = ++memoReqIdRef.current;
+    const creditSnapshot = creditUsdPerTon;
+    setMemoOpen(true);
+    setMemoMode(targetMode);
+    setMemoError(null);
+    setMemoLoading(true);
+    try {
+      const res = await fetch('/api/ai/memo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ digest: auditDigest, mode: targetMode }),
+      });
+      if (datasetKeyRef.current !== reqKey || memoReqIdRef.current !== reqId) return;
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const data = (await res.json()) as AuditMemo;
+      if (datasetKeyRef.current !== reqKey || memoReqIdRef.current !== reqId) return;
+      setMemoCache((prev) => ({ ...prev, [targetMode]: { ...data, mode: targetMode } }));
+      setMemoCreditUsed((prev) => ({ ...prev, [targetMode]: creditSnapshot }));
+    } catch {
+      if (datasetKeyRef.current !== reqKey || memoReqIdRef.current !== reqId) return;
+      const fallback = generateDeterministicAuditMemo(auditDigest, targetMode);
+      setMemoCache((prev) => ({
+        ...prev,
+        [targetMode]: {
+          ...fallback,
+          notice: 'Offline grounded mode — built directly from live audit JSON.',
+        },
+      }));
+      setMemoCreditUsed((prev) => ({ ...prev, [targetMode]: creditSnapshot }));
+    } finally {
+      if (datasetKeyRef.current === reqKey && memoReqIdRef.current === reqId) {
+        setMemoLoading(false);
+      }
+    }
+  };
+
+  const handleSwitchMemoMode = (nextMode: MemoMode) => {
+    setMemoMode(nextMode);
+    setMemoError(null);
+    if (memoCache[nextMode] && memoCreditUsed[nextMode] === creditUsdPerTon) {
+      memoReqIdRef.current += 1;
+      setMemoLoading(false);
+      return;
+    }
+    void handleGenerateMemo(nextMode);
+  };
+
+  const handleAskLedger = async (question: string) => {
+    if (!activeAudit || !auditDigest) return;
+    const trimmed = question.trim();
+    if (!trimmed) return;
+    const reqKey = datasetKey;
+    const userMsg: CopilotMessage = {
+      id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      role: 'user',
+      text: trimmed,
+    };
+    setCopilotMessages((prev) => [...prev, userMsg]);
+    setCopilotLoading(true);
+
+    const matchedTickets = extractRelevantTickets(trimmed, activeAudit);
+
+    try {
+      const res = await fetch('/api/ai/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          question: trimmed,
+          digest: auditDigest,
+          matchedTickets,
+        }),
+      });
+      if (datasetKeyRef.current !== reqKey) return;
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const data = (await res.json()) as {
+        answer: string;
+        citations?: string[];
+        source?: 'gemini' | 'deterministic';
+        notice?: string;
+      };
+      if (datasetKeyRef.current !== reqKey) return;
+
+      if (data.source === 'gemini' && data.answer) {
+        setCopilotMessages((prev) => [
+          ...prev,
+          {
+            id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            role: 'assistant',
+            text: data.answer,
+            citations: data.citations ?? [],
+            source: 'gemini',
+            notice: data.notice,
+          },
+        ]);
+      } else {
+        // Run deterministic engine against the full live ledger in browser so exact ticket ID lookups always resolve.
+        const local = answerLedgerQuestionDeterministic(trimmed, auditDigest, activeAudit);
+        setCopilotMessages((prev) => [
+          ...prev,
+          {
+            id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            role: 'assistant',
+            text: local.answer,
+            citations: local.citations,
+            source: 'deterministic',
+            notice: data.notice ?? local.notice,
+          },
+        ]);
+      }
+    } catch {
+      if (datasetKeyRef.current !== reqKey) return;
+      const local = answerLedgerQuestionDeterministic(trimmed, auditDigest, activeAudit);
+      setCopilotMessages((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          role: 'assistant',
+          text: local.answer,
+          citations: local.citations,
+          source: 'deterministic',
+          notice: 'Offline grounded mode.',
+        },
+      ]);
+    } finally {
+      if (datasetKeyRef.current === reqKey) {
+        setCopilotLoading(false);
+      }
+    }
+  };
+
   const injectedSummary = useMemo(() => {
     if (!gt) return '';
     const parts: string[] = [];
@@ -250,7 +642,7 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-[#111111]">
       {/* Airy 3-Zone Top Bar */}
-      <header className="sticky top-0 z-30 h-15 border-b border-[#E5E2DA] bg-[#FAF9F6]/95 px-4 lg:px-7 flex items-center justify-between gap-3 md:gap-8">
+      <header className="sticky top-0 z-30 h-15 border-b border-[#E5E2DA] bg-[#FAF9F6] px-4 lg:px-7 flex items-center justify-between gap-3 md:gap-8">
         <button
           type="button"
           onClick={() => setTopView('dashboard')}
@@ -297,7 +689,7 @@ export default function App() {
       </header>
 
       {/* Mobile Compact Sub-bar */}
-      <div className="flex md:hidden items-center justify-between gap-2 border-b border-[#E5E2DA] bg-[#F3F1EC] px-4 py-2.5 overflow-x-auto">
+      <div className="print-hide flex md:hidden items-center justify-between gap-2 border-b border-[#E5E2DA] bg-[#F3F1EC] px-4 py-2.5 overflow-x-auto">
         <div className="flex items-center gap-1.5">
           {(
             [
@@ -365,10 +757,13 @@ export default function App() {
       {/* VIEW 3: PRIMARY LIE DETECTOR WORKSPACE */}
       {topView === 'dashboard' && (
         <div className="flex-1 flex flex-col lg:flex-row min-w-0">
-          <div className={`${mobileInspectorOpen ? 'block' : 'hidden'} lg:block`}>
+          <div className={`print-hide ${mobileInspectorOpen ? 'block' : 'hidden'} lg:block`}>
             <InspectorSidebar
               mode={mode}
-              onModeChange={setMode}
+              onModeChange={(nextMode) => {
+                if (nextMode === 'demo') clearPendingMapping();
+                setMode(nextMode);
+              }}
               demo={demo}
               onDemoChange={updateDemo}
               selectedExample={selectedExample}
@@ -377,7 +772,7 @@ export default function App() {
               uploadedLedgerName={
                 customLedger ? customLedger.name : omitBundledLedger ? null : `${selectedExample}_ledger.csv`
               }
-              onUploadMonthly={(name, text) => setCustomMonthly({ name, text })}
+              onUploadMonthly={(name, text) => openMonthlyUpload(name, text, false)}
               onUploadLedger={(name, text) => {
                 setCustomLedger({ name, text });
                 setOmitBundledLedger(false);
@@ -386,12 +781,16 @@ export default function App() {
                 setCustomLedger(null);
                 setOmitBundledLedger(true);
               }}
+              onLoadMessySample={() => {
+                setMode('upload');
+                openMonthlyUpload(MESSY_SAMPLE_FILENAME, MESSY_SAMPLE_MONTHLY_CSV, true);
+              }}
             />
           </div>
 
           <main className="flex-1 min-w-0 px-5 py-7 sm:px-8 lg:px-10 max-w-[1160px] space-y-7">
             {/* Airy Hero Intro */}
-            <div className="space-y-2.5">
+            <div className="print-hide space-y-2.5">
               <div className="text-xs font-medium text-[#57534E]">
                 {computed.sourceLabel}
               </div>
@@ -406,11 +805,31 @@ export default function App() {
               </p>
             </div>
 
+            {/* Confirm-before-audit Smart CSV Column Mapper (hidden in demo flow & clean uploads) */}
+            {mode === 'upload' && pendingMapping && (
+              <ColumnMapperBar
+                fileName={pendingMapping.fileName}
+                rawHeaders={pendingMapping.rawHeaders}
+                sampleRow={pendingMapping.rows[0] ?? []}
+                rowCount={pendingMapping.rows.length}
+                mapping={pendingMapping.mapping}
+                units={pendingMapping.units}
+                source={pendingMapping.source}
+                notice={pendingMapping.notice}
+                geminiLoading={pendingMapping.geminiLoading}
+                onChangeMapping={handleChangeMappingField}
+                onChangeUnit={handleChangeMappingUnit}
+                onRefineWithGemini={handleRefineMappingWithGemini}
+                onConfirm={handleConfirmMapping}
+                onCancel={clearPendingMapping}
+              />
+            )}
+
             {/* Friendly CSV Validation Errors */}
             {computed.errors.length > 0 && (
               <div
                 role="alert"
-                className="rounded-2xl border border-[#F0C4C1] bg-[#FDF2F2] p-5 space-y-1.5 text-sm text-[#7F1D1D]"
+                className="print-hide rounded-2xl border border-[#F0C4C1] bg-[#FDF2F2] p-5 space-y-1.5 text-sm text-[#7F1D1D]"
               >
                 <div className="flex items-center gap-2 font-semibold">
                   <AlertTriangle className="h-4 w-4 text-[#C8281F] shrink-0" />
@@ -426,7 +845,7 @@ export default function App() {
 
             {/* Messy CSV / Input Notes */}
             {activeAudit && activeAudit.notes.length > 0 && (
-              <div className="rounded-2xl border border-[#EAD6AC] bg-[#FBF5E9] px-5 py-3.5 text-xs text-[#451A03] space-y-1">
+              <div className="print-hide rounded-2xl border border-[#EAD6AC] bg-[#FBF5E9] px-5 py-3.5 text-xs text-[#451A03] space-y-1">
                 <div className="font-semibold">Heads up about your CSV</div>
                 <ul className="list-disc pl-4 space-y-0.5">
                   {activeAudit.notes.map((n, i) => (
@@ -441,7 +860,7 @@ export default function App() {
                 {/* Spacious Headline Verdict Card */}
                 <section
                   aria-label="Audit headline verdict"
-                  className="rounded-2xl border border-[#E7E4DC] bg-white p-6 sm:p-7 shadow-xs space-y-5"
+                  className="print-hide rounded-2xl border border-[#E7E4DC] bg-white p-6 sm:p-7 shadow-xs space-y-5"
                 >
                   <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-5">
                     <div className="space-y-3">
@@ -492,14 +911,30 @@ export default function App() {
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => setTopView('twin3d')}
-                      className="inline-flex items-center gap-2 rounded-xl border border-[#D6D3CB] bg-[#FAF9F6] px-4 py-2.5 text-xs font-semibold text-[#111111] hover:bg-[#111111] hover:text-[#FAF9F6] hover:border-[#111111] transition-colors whitespace-nowrap shrink-0 self-start md:self-center shadow-xs"
-                    >
-                      3D Facility Model
-                      <ArrowUpRight className="h-4 w-4" />
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2.5 shrink-0 self-start md:self-center">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (memoOpen) {
+                            setMemoOpen(false);
+                          } else {
+                            void handleGenerateMemo();
+                          }
+                        }}
+                        className="inline-flex items-center gap-2 rounded-xl bg-[#1B5E3A] px-4 py-2.5 text-xs font-semibold text-[#FAF9F6] hover:bg-[#154A2E] transition-colors whitespace-nowrap shadow-xs"
+                      >
+                        <FileText className="h-4 w-4" />
+                        AI Audit Memo
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTopView('twin3d')}
+                        className="inline-flex items-center gap-2 rounded-xl border border-[#D6D3CB] bg-[#FAF9F6] px-4 py-2.5 text-xs font-semibold text-[#111111] hover:bg-[#111111] hover:text-[#FAF9F6] hover:border-[#111111] transition-colors whitespace-nowrap shadow-xs"
+                      >
+                        3D Facility Model
+                        <ArrowUpRight className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
 
                   {/* Quiet Synthetic Ground Truth Line + Collapsible Details */}
@@ -541,12 +976,36 @@ export default function App() {
                       )}
                     </div>
                   )}
+                  {climateImpact && (
+                    <ImpactTranslatorStrip
+                      impact={climateImpact}
+                      creditUsdPerTon={creditUsdPerTon}
+                      onChangeCreditUsdPerTon={setCreditUsdPerTon}
+                    />
+                  )}
                 </section>
+
+                {/* AI City Council Audit Brief / FOIA Request / Vendor Notice */}
+                {memoOpen && (
+                  <AuditMemoCard
+                    mode={memoMode}
+                    onModeChange={handleSwitchMemoMode}
+                    memo={memoCache[memoMode] ?? null}
+                    loading={memoLoading}
+                    error={memoError}
+                    assumptionsStale={
+                      memoCreditUsed[memoMode] !== undefined &&
+                      memoCreditUsed[memoMode] !== creditUsdPerTon
+                    }
+                    onRegenerate={() => void handleGenerateMemo(memoMode)}
+                    onClose={() => setMemoOpen(false)}
+                  />
+                )}
 
                 {/* 4 Spacious KPI Cards */}
                 <section
                   aria-label="Key audit metrics"
-                  className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
+                  className="print-hide grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
                 >
                   <div className="rounded-2xl border border-[#E7E4DC] bg-white p-5 shadow-xs">
                     <div className="text-xs font-medium text-[#57534E]">
@@ -645,12 +1104,32 @@ export default function App() {
 
                   <div role="tabpanel">
                     {activeTab === 'evidence' && (
-                      <EvidenceTab audit={activeAudit} trueRate={gt?.trueRecyclingRate ?? null} />
+                      <div className="space-y-6">
+                        <EvidenceTab audit={activeAudit} trueRate={gt?.trueRecyclingRate ?? null} />
+                        <LedgerCopilotPanel
+                          messages={copilotMessages}
+                          loading={copilotLoading}
+                          ledgerRowCount={activeAudit.ledger?.length ?? 0}
+                          sampleTicketId={auditDigest?.duplicates.topPairs[0]?.ticketA}
+                          onAsk={(q) => void handleAskLedger(q)}
+                          onClear={() => setCopilotMessages([])}
+                        />
+                      </div>
                     )}
                     {activeTab === 'why' && <WhyThisScoreTab audit={activeAudit} />}
                     {activeTab === 'proof' && <ProofTab evaluation={EVALUATION} />}
                     {activeTab === 'data' && (
-                      <DataExportTab audit={activeAudit} onExportJson={handleExportAuditJson} />
+                      <div className="space-y-6">
+                        <LedgerCopilotPanel
+                          messages={copilotMessages}
+                          loading={copilotLoading}
+                          ledgerRowCount={activeAudit.ledger?.length ?? 0}
+                          sampleTicketId={auditDigest?.duplicates.topPairs[0]?.ticketA}
+                          onAsk={(q) => void handleAskLedger(q)}
+                          onClear={() => setCopilotMessages([])}
+                        />
+                        <DataExportTab audit={activeAudit} onExportJson={handleExportAuditJson} />
+                      </div>
                     )}
                   </div>
                 </div>

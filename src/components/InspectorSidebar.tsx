@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronDown, ChevronRight, Download, Upload } from 'lucide-react';
+import { ChevronDown, ChevronRight, Download, TableProperties, Upload } from 'lucide-react';
 import { LEDGER_CSV_TEMPLATE, MONTHLY_CSV_TEMPLATE } from '../engine/schema';
 import type { BundledExampleKey } from '../engine/generator';
 
@@ -29,6 +29,7 @@ export interface InspectorSidebarProps {
   onUploadMonthly: (fileName: string, content: string) => void;
   onUploadLedger: (fileName: string, content: string) => void;
   onClearLedger: () => void;
+  onLoadMessySample?: () => void;
 }
 
 interface ScenarioPreset {
@@ -121,6 +122,7 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
   onUploadMonthly,
   onUploadLedger,
   onClearLedger,
+  onLoadMessySample,
 }) => {
   const [cityOpen, setCityOpen] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -372,18 +374,30 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
           {/* Monthly CSV Upload */}
           <div className="space-y-1.5 pt-2 border-t border-[#E5E2DA]">
             <div className="text-xs font-medium text-[#111111]">Monthly summary CSV (required)</div>
-            <label className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-[#A8A29E] bg-white px-3 py-2.5 text-xs font-medium text-[#292524] cursor-pointer hover:border-[#111111]">
-              <Upload className="h-3.5 w-3.5" />
-              <span className="truncate">
-                {uploadedMonthlyName ? uploadedMonthlyName : 'Choose monthly CSV'}
-              </span>
-              <input
-                type="file"
-                accept=".csv,text/csv"
-                className="sr-only"
-                onChange={(e) => handleFileInput(e, onUploadMonthly)}
-              />
-            </label>
+            <div className="flex flex-col gap-1.5">
+              <label className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-[#A8A29E] bg-white px-3 py-2.5 text-xs font-medium text-[#292524] cursor-pointer hover:border-[#111111]">
+                <Upload className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">
+                  {uploadedMonthlyName ? uploadedMonthlyName : 'Choose monthly CSV'}
+                </span>
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  className="sr-only"
+                  onChange={(e) => handleFileInput(e, onUploadMonthly)}
+                />
+              </label>
+              {onLoadMessySample && (
+                <button
+                  type="button"
+                  onClick={onLoadMessySample}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#C5DFCF] bg-[#EEF6F1] px-3 py-2 text-xs font-medium text-[#1B5E3A] hover:border-[#1B5E3A] hover:bg-[#E2EFE7] transition-colors whitespace-nowrap"
+                >
+                  <TableProperties className="h-3.5 w-3.5 shrink-0" />
+                  Try Messy Sample CSV
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Ledger CSV Upload */}
